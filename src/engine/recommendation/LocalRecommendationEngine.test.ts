@@ -1,7 +1,24 @@
 import { GenerateContext, WEIGHTS } from './types';
-import { LocalRecommendationEngine, rankReplacements } from './LocalRecommendationEngine';
-import { scoreRecipe, scoreSide } from './scoring';
+import {
+  LocalRecommendationEngine,
+  LOTTERY_SPREAD_ADVENTUROUS,
+  LOTTERY_SPREAD_SAFE,
+  lotterySpread,
+  rankReplacements,
+} from './LocalRecommendationEngine';
+import { highProteinCredit, preferenceMatch, scoreRecipe, scoreSide } from './scoring';
 import { makeIntake, makePreferences, makeProfile, makeRecipe } from '../testFixtures';
+
+/** Deterministic stand-in for Math.random, so distribution tests never flake. */
+function seededRandom(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function ctxFor(overrides: Partial<GenerateContext> = {}): GenerateContext {
   const profile = makeProfile();
@@ -129,25 +146,77 @@ describe('LocalRecommendationEngine.generate', () => {
     expect(firstPicks.size).toBeGreaterThan(1);
   });
 
-  it('still reliably picks the clear best fit even with near-tie randomization in play', () => {
-    // One recipe that scores far ahead of the rest (matches every
-    // preference factor tightly) should win every time — near-tie
-    // randomization must only kick in among genuinely close contenders,
-    // never let a clearly worse recipe substitute for an obviously better one.
-    const engine = new LocalRecommendationEngine();
+  /**
+   * November 2026 (decision 48): picks are a weighted lottery, not "the top
+   * scorer every time". This replaces the old "clear best wins every single
+   * time" assertion, deliberately: that guarantee is exactly what let a fixed
+   * ~60 dishes fill every week. What must still hold is that the better fit
+   * wins most of the time and far more often than any one weaker dish.
+   */
+  describe('weighted lottery', () => {
     const profile = makeProfile({ favoriteCuisines: ['Thai'], preferredProteins: ['Tofu'] });
-    const intake = makeIntake(profile, { dinners: 1, cuisines: ['Thai'], proteins: ['Tofu'] });
-    const ctx = ctxFor({ profile, intake });
-
     const clearBest = makeRecipe({ id: 'clear-best', cuisine: 'Thai', primaryProtein: 'Tofu' });
     const rest = Array.from({ length: 10 }, (_, i) =>
       makeRecipe({ id: `mediocre-${i}`, cuisine: 'French', primaryProtein: 'Pork' }),
     );
 
-    for (let i = 0; i < 20; i++) {
-      const meals = engine.generate(ctx, [clearBest, ...rest]);
-      expect(meals[0].recipeId).toBe('clear-best');
+    function firstPickCounts(adventurousness: number, runs = 400): Map<string, number> {
+      const engine = new LocalRecommendationEngine();
+      const intake = makeIntake(profile, { dinners: 1, cuisines: ['Thai'], proteins: ['Tofu'], adventurousness });
+      const ctx = ctxFor({ profile, intake });
+      const counts = new Map<string, number>();
+      const random = jest.spyOn(Math, 'random').mockImplementation(seededRandom(42));
+      try {
+        for (let i = 0; i < runs; i++) {
+          const id = engine.generate(ctx, [clearBest, ...rest])[0].recipeId;
+          counts.set(id, (counts.get(id) ?? 0) + 1);
+        }
+      } finally {
+        random.mockRestore();
+      }
+      return counts;
     }
+
+    it('picks the clearly better fit most of the time, and far more than any single weaker dish', () => {
+      const counts = firstPickCounts(0.5);
+      const best = counts.get('clear-best') ?? 0;
+      const bestOther = Math.max(0, ...[...counts].filter(([id]) => id !== 'clear-best').map(([, n]) => n));
+      expect(best / 400).toBeGreaterThan(0.7);
+      expect(best).toBeGreaterThan(10 * bestOther);
+    });
+
+    it('still gives weaker-fitting dishes a real chance, so a fixed top group cannot own every week', () => {
+      const counts = firstPickCounts(0.5);
+      expect(400 - (counts.get('clear-best') ?? 0)).toBeGreaterThan(0);
+    });
+
+    it('"Play it safe" concentrates on the best fit more than "Adventurous" does', () => {
+      const safe = firstPickCounts(0).get('clear-best') ?? 0;
+      const adventurous = firstPickCounts(1).get('clear-best') ?? 0;
+      expect(safe).toBeGreaterThan(adventurous);
+    });
+
+    it('maps the adventurous answer onto the lottery spread, clamped to the two ends', () => {
+      expect(lotterySpread(0)).toBe(LOTTERY_SPREAD_SAFE);
+      expect(lotterySpread(1)).toBe(LOTTERY_SPREAD_ADVENTUROUS);
+      expect(lotterySpread(0.5)).toBeCloseTo((LOTTERY_SPREAD_SAFE + LOTTERY_SPREAD_ADVENTUROUS) / 2);
+      expect(lotterySpread(-1)).toBe(LOTTERY_SPREAD_SAFE);
+      expect(lotterySpread(2)).toBe(LOTTERY_SPREAD_ADVENTUROUS);
+      expect(LOTTERY_SPREAD_SAFE).toBeLessThan(LOTTERY_SPREAD_ADVENTUROUS);
+    });
+
+    it('never draws a recipe the hard filters removed, however many tickets it would have had', () => {
+      // The perfect-fit dish carries the allergen; every other dish is a
+      // weak fit. The lottery only ever sees the filtered pool.
+      const allergic = makeProfile({ favoriteCuisines: ['Thai'], preferredProteins: ['Tofu'], allergies: ['Peanuts'] });
+      const unsafeBest = makeRecipe({ id: 'unsafe-best', cuisine: 'Thai', primaryProtein: 'Tofu', allergens: ['Peanuts'] });
+      const intake = makeIntake(allergic, { dinners: 3, cuisines: ['Thai'], proteins: ['Tofu'], adventurousness: 1 });
+      const engine = new LocalRecommendationEngine();
+      for (let i = 0; i < 50; i++) {
+        const ids = engine.generate(ctxFor({ profile: allergic, intake }), [unsafeBest, ...rest]).map((m) => m.recipeId);
+        expect(ids).not.toContain('unsafe-best');
+      }
+    });
   });
 
   /**
@@ -332,6 +401,59 @@ describe('LocalRecommendationEngine.generate', () => {
 
       expect(engine.generate(ctx, [unsafe, ...safe]).some((m) => m.recipeId === 'unsafe')).toBe(false);
     });
+  });
+});
+
+describe('preferenceMatch counts each wish once (decision 48)', () => {
+  const thaiTofu = makeRecipe({ cuisine: 'Thai', primaryProtein: 'Tofu' });
+
+  it('gives a cuisine the same boost whether it comes from the Profile, this week, or both', () => {
+    const none = makeProfile({ favoriteCuisines: [], preferredProteins: [] });
+    const fav = makeProfile({ favoriteCuisines: ['Thai'], preferredProteins: [] });
+    const profileOnly = preferenceMatch(thaiTofu, ctxFor({ profile: fav, intake: makeIntake(fav, { cuisines: [], proteins: [] }) }));
+    const weekOnly = preferenceMatch(thaiTofu, ctxFor({ profile: none, intake: makeIntake(none, { cuisines: ['Thai'], proteins: [] }) }));
+    const both = preferenceMatch(thaiTofu, ctxFor({ profile: fav, intake: makeIntake(fav, { cuisines: ['Thai'], proteins: [] }) }));
+    expect(profileOnly).toBeCloseTo(0.75);
+    expect(weekOnly).toBeCloseTo(0.75);
+    expect(both).toBeCloseTo(0.75);
+  });
+
+  it('gives a protein the same boost whether it comes from the Profile, this week, or both', () => {
+    const none = makeProfile({ favoriteCuisines: [], preferredProteins: [] });
+    const pref = makeProfile({ favoriteCuisines: [], preferredProteins: ['Tofu'] });
+    const profileOnly = preferenceMatch(thaiTofu, ctxFor({ profile: pref, intake: makeIntake(pref, { cuisines: [], proteins: [] }) }));
+    const weekOnly = preferenceMatch(thaiTofu, ctxFor({ profile: none, intake: makeIntake(none, { cuisines: [], proteins: ['Tofu'] }) }));
+    const both = preferenceMatch(thaiTofu, ctxFor({ profile: pref, intake: makeIntake(pref, { cuisines: [], proteins: ['Tofu'] }) }));
+    expect(profileOnly).toBeCloseTo(0.75);
+    expect(weekOnly).toBeCloseTo(0.75);
+    expect(both).toBeCloseTo(0.75);
+  });
+
+  it('is 0.5 for no match and 1.0 for a cuisine-and-protein match', () => {
+    const p = makeProfile({ favoriteCuisines: ['Thai'], preferredProteins: ['Tofu'] });
+    const ctx = ctxFor({ profile: p, intake: makeIntake(p) });
+    expect(preferenceMatch(thaiTofu, ctx)).toBeCloseTo(1);
+    expect(preferenceMatch(makeRecipe({ cuisine: 'French', primaryProtein: 'Pork' }), ctx)).toBeCloseTo(0.5);
+  });
+});
+
+describe('high-protein credit is a sliding scale, not a 35 g cliff (decision 48)', () => {
+  it('is 0 at or below 25 g, 1 at or above 40 g, linear between', () => {
+    expect(highProteinCredit(10)).toBe(0);
+    expect(highProteinCredit(25)).toBe(0);
+    expect(highProteinCredit(32.5)).toBeCloseTo(0.5);
+    expect(highProteinCredit(40)).toBe(1);
+    expect(highProteinCredit(60)).toBe(1);
+  });
+
+  it('separates a 34 g dish from a 36 g dish only slightly', () => {
+    const p = makeProfile({ nutritionPriorities: ['HighProtein'], targetCaloriesPerMeal: undefined });
+    const ctx = ctxFor({ profile: p, intake: makeIntake(p) });
+    const at = (protein: number) =>
+      scoreRecipe(makeRecipe({ nutrition: { calories: 500, protein, carbs: 40, fat: 20 } }), ctx, []);
+    const gap = at(36) - at(34);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(0.05 * WEIGHTS.nutrition + 1e-9);
   });
 });
 

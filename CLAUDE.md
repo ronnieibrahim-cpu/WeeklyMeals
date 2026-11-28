@@ -57,6 +57,12 @@ pass on 30 thin recipes, and 40 new mains (`recipeBatch13.ts`). See
 `ADVISOR-HANDOFF.md` decision 47; went live without the advisor pass (Ronnie
 waived the gate, as in decisions 35/36) — the review is still owed after the fact.
 
+**November 2026 (M5.10, on branch `claude/nifty-meitner-k96ddz`, not yet
+deployed):** menu breadth — preferences no longer double-count, high-protein
+credit slides instead of a 35 g cliff, and weekly picks are a weighted lottery
+whose spread follows the adventurous answer. See `ADVISOR-HANDOFF.md` decision
+48; the advisor review is owed.
+
 **Before building anything new, the priority is the independent advisor
 close-out audit of the whole M4.3–M4.7 + M5.0–M5.1 range** — it shipped in one
 orchestrated worker session that also self-reviewed (the sweep was run by that
@@ -68,7 +74,7 @@ explicit go-ahead from Ronnie.
 ```bash
 npm install                        # first run only
 npm run typecheck                  # tsc --noEmit — zero errors
-npx jest                           # engine + data/import (+ syncStore) test suite — currently 608 tests
+npx jest                           # engine + data/import (+ syncStore) test suite — currently 625 tests
 npx tsx scripts/validateRecipes.ts # 374/374 curated mains + 62/62 sides (721/721 allergen labels + provides) must pass
 npm run web                        # local browser preview for manual testing
 ```

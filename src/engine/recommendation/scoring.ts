@@ -34,17 +34,34 @@ function pantryOverlap(recipe: Recipe, pantry: string[]): number {
   return matches.length / usable.length;
 }
 
-function preferenceMatch(recipe: Recipe, ctx: GenerateContext): number {
-  let score = 0.5;
-  if (ctx.profile.favoriteCuisines.includes(recipe.cuisine)) score += 0.25;
-  if (ctx.intake.cuisines.length > 0 && ctx.intake.cuisines.includes(recipe.cuisine)) score += 0.2;
-  if (ctx.profile.preferredProteins.includes(recipe.primaryProtein)) score += 0.15;
-  // This week's craving (from the questionnaire) gets a stronger, timely boost.
-  const weekProteins = ctx.intake.proteins ?? [];
-  if (weekProteins.length > 0 && weekProteins.includes(recipe.primaryProtein)) {
-    score += 0.3;
-  }
-  return Math.min(1, score);
+/**
+ * Does the recipe match what the household asked for? One boost for the
+ * cuisine and one for the protein, each counted ONCE whether the wish comes
+ * from the Profile, this week's questions, or both.
+ *
+ * November 2026: these used to stack (favorite cuisine +0.25 AND this week's
+ * cuisine +0.2; preferred protein +0.15 AND this week's protein +0.3). The
+ * weekly questions are pre-filled from the Profile, so nearly every household
+ * hit both halves, and a favorite-cuisine chicken-or-beef dish led the rest of
+ * the library by ~0.7 — about six times the old near-tie band. That lead,
+ * not the size of the library, decided almost every pick: the same ~60 of
+ * ~490 eligible mains filled 26 simulated weeks (ADVISOR-HANDOFF decision 48).
+ */
+export function preferenceMatch(recipe: Recipe, ctx: GenerateContext): number {
+  const cuisineWanted =
+    ctx.profile.favoriteCuisines.includes(recipe.cuisine) || ctx.intake.cuisines.includes(recipe.cuisine);
+  const proteinWanted =
+    ctx.profile.preferredProteins.includes(recipe.primaryProtein) ||
+    (ctx.intake.proteins ?? []).includes(recipe.primaryProtein);
+  return 0.5 + (cuisineWanted ? 0.25 : 0) + (proteinWanted ? 0.25 : 0);
+}
+
+/** High-protein credit, 0…1, on a sliding scale: nothing at 25 g or less,
+ * full at 40 g or more, linear between. It used to be all-or-nothing at 35 g,
+ * so a 34 g dish lost to a 36 g one every time — 99% of simulated picks for a
+ * HighProtein household cleared 35 g, against 29% of the dishes never picked. */
+export function highProteinCredit(proteinGrams: number): number {
+  return Math.max(0, Math.min(1, (proteinGrams - 25) / 15));
 }
 
 /** Reward new cuisines/proteins/techniques relative to what's already picked. */
@@ -78,7 +95,7 @@ function timeFit(recipe: Recipe, ctx: GenerateContext): number {
 function nutritionFit(recipe: Recipe, ctx: GenerateContext): number {
   let score = 0.5;
   const priorities = ctx.profile.nutritionPriorities.map(lower);
-  if (priorities.includes('highprotein') && recipe.nutrition.protein >= 35) score += 0.3;
+  if (priorities.includes('highprotein')) score += 0.3 * highProteinCredit(recipe.nutrition.protein);
   if (priorities.includes('lowcarb') && recipe.nutrition.carbs <= 30) score += 0.3;
   const target = ctx.profile.targetCaloriesPerMeal;
   if (target) {

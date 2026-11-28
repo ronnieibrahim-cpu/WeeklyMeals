@@ -391,6 +391,31 @@ scripts/          validateRecipes · importRecipes · importPhotos ·
    the only multi-week memory that exists — ratings aren't synced). Rotation
    memory is therefore per-device, and empty on a fresh install, in which case
    everything reads as rested.
+4c. **Menu breadth — weighting and the weekly lottery (M5.10, Nov 2026,
+   decision 48):** a 26-week simulation found only ~70 of ~490 eligible mains
+   ever served, whatever the "How adventurous?" answer. Three fixes, all in
+   `src/engine/recommendation/`:
+   - **Preferences count once.** `preferenceMatch` gives +0.25 for a wanted
+     cuisine and +0.25 for a wanted protein, whether the wish comes from the
+     Profile, this week's questions, or both (they used to stack, and the weekly
+     questions are pre-filled from the Profile, so nearly everyone hit both).
+   - **High protein is a slide, not a cliff.** `highProteinCredit`: nothing at
+     ≤25 g, full at ≥40 g, linear between (was all-or-nothing at 35 g).
+   - **Picks are a weighted lottery** (`pickByLottery`), not "random among dishes
+     within ~2% of the best". Each candidate gets tickets ∝
+     exp((score − best) / spread); `spread` comes from the adventurous answer —
+     0.1 for "Play it safe" (close to the old behavior), 0.3 for "Adventurous"
+     (`lotterySpread`). Instant Pot reservations use the same lottery within the
+     most-rested tier. Draws only from the hard-filtered pool, so allergy,
+     diet, time and dislike filters are untouched. Sides (`composeSides`, their
+     own 0.2 near-tie band) and swap alternatives (`rankReplacements`) unchanged.
+   Measured (26 weeks × 7 dinners, 4 seeds): default household at "Some variety"
+   72 → 138 different mains, worst repeat 7× → 6×, favorites still lean (73% of
+   dinners match a favorite cuisine or protein vs 53% of the library); nut
+   allergy 65 → 128; vegetarian 50 → 94; "Play it safe" ~unchanged (71 → 76);
+   no short weeks. The repeat memory (`REPEAT_FADE_WEEKS`) is still 4 weeks
+   (Ronnie declined lengthening it in decision 47), which is what still lets a
+   top dish return ~every 5 weeks.
 5. **Sync (optional):** plan, shopping list, manual items, favorites, kid-approved
    flags, recipe notes, and **user recipes (M5.4)** sync between two phones (~20s poll, 600ms debounced push)
    with **per-item / per-meal deterministic merging** (see §6).

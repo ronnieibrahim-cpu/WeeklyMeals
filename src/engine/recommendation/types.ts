@@ -30,10 +30,10 @@ export interface GenerateContext {
   kidApprovedRecipeIds?: string[];
   /**
    * Mains to leave out of this pass's candidate pool, if the pool can spare
-   * them. This is what makes "Regenerate unlocked" actually re-pick: scoring
-   * is near-deterministic (the near-tie band in LocalRecommendationEngine is
-   * narrow by design), so regenerating without excluding the outgoing picks
-   * re-chooses the same dishes and only appears to shuffle them. NOT a hard
+   * them. This is what makes "Regenerate unlocked" actually re-pick: the
+   * weekly lottery in LocalRecommendationEngine still leans toward the best
+   * fits, so regenerating without excluding the outgoing picks would often
+   * re-choose the same dishes and only appear to shuffle them. NOT a hard
    * filter and never a safety mechanism — if honoring it would leave fewer
    * candidates than the week needs, the engine falls back to the full pool
    * rather than returning a short week (see `generate`). Locked recipes are

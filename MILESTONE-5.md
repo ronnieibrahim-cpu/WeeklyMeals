@@ -389,6 +389,20 @@ waived); the advisor review is owed after the fact.
   gluten allergy 145 → 174, gluten + dairy 99 → 128, vegan 59 → 70.
   573 → 608 tests; validator 374/374 + 62/62.
 
+
+## M5.10 — Menu breadth (November 2026)
+
+Ronnie: the same dishes keep coming back whatever the adventurous setting.
+See `ADVISOR-HANDOFF.md` decision 48.
+
+- [x] 1. Preferences count once (Profile + this week no longer stack).
+- [x] 2. High-protein credit slides 25→40 g (was a 35 g cliff).
+- [x] 3. Weighted lottery replaces "top scorer wins"; adventurous sets the
+  spread. 26 weeks, default household: 72 → 138 different mains; no short
+  weeks. 616 → 625 tests.
+- [ ] 4. Longer repeat memory (4 → ~12 weeks) — awaiting Ronnie (he declined
+  it in M5.9; re-asked with new numbers: 138 → 152 dishes, worst repeat 6× → 3×).
+
 ---
 
 ## Candidates for the M5 pipeline (Ronnie prioritizes; do NOT start unasked)

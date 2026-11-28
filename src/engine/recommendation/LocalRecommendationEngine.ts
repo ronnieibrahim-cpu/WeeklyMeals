@@ -16,30 +16,48 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 /**
- * How close two recipes' scores have to be to count as "basically the same
- * pick" rather than one strictly beating the other. `scoreRecipe` blends
- * ~14 continuous-valued factors into one number, so two different recipes
- * essentially never land on the exact same score — without this band,
- * picking the single highest scorer every time means a fresh profile (or
- * one with only a couple of preferences set, e.g. just budget + prep time)
- * deterministically produces the identical "best" week on every generate,
- * and "regenerate" silently does nothing, since there's nothing for a
- * plain tie-break to ever actually catch. `MIN_NEAR_TIE_BAND` is a floor so
- * the band doesn't collapse to nothing if the top score is ever near zero.
+ * How evenly the weekly lottery spreads its tickets (see `pickByLottery`),
+ * set by the "How adventurous?" answer: "Play it safe" (0) keeps picks close
+ * to the top scorers, "Adventurous" (1) spreads them across far more of the
+ * library. Linear in between. In score points: a dish this far behind the
+ * best gets about a third as many tickets (1/e).
  */
-const NEAR_TIE_FRACTION = 0.02;
-const MIN_NEAR_TIE_BAND = 0.05;
+export const LOTTERY_SPREAD_SAFE = 0.1;
+export const LOTTERY_SPREAD_ADVENTUROUS = 0.3;
 
-/** Pick uniformly at random among whichever recipes are within the near-tie
- * band of the best score — a clear best pick still reliably wins (nothing
- * else is close enough to be "in the running"), but when several recipes
- * are basically equally good fits, which one you get is genuinely random
- * from one generate/regenerate to the next. */
-function pickNearBest(scored: { r: Recipe; score: number }[]): Recipe {
+export function lotterySpread(adventurousness: number): number {
+  const a = Math.max(0, Math.min(1, adventurousness));
+  return LOTTERY_SPREAD_SAFE + a * (LOTTERY_SPREAD_ADVENTUROUS - LOTTERY_SPREAD_SAFE);
+}
+
+/**
+ * Weighted lottery: every candidate gets tickets in proportion to
+ * exp((score - best) / spread), so better fits come up more often but any
+ * dish that passed the hard filters has a real chance.
+ *
+ * November 2026 (ADVISOR-HANDOFF decision 48) — this REPLACES "pick at random
+ * among dishes within ~2% of the best score". That band was ~0.13 points, and
+ * a household's standing preferences alone put the same ~60 dishes more than
+ * 0.5 ahead of the rest, so those 60 won every week and ~430 eligible mains
+ * never appeared in 26 simulated weeks. A lottery keeps the ordering (a dish
+ * 1.0 behind at the "Some variety" spread gets ~1% of the best one's tickets)
+ * without letting a fixed top group monopolize the menu.
+ *
+ * Only ever draws from what it is given — hard filters (allergy, diet, time,
+ * dislikes) and blocking run before this, so it can never pick a dish those
+ * excluded. Iterates in input order, so `Math.random() → 0.999` lands on the
+ * last candidate among equals (tests rely on that to pin outcomes).
+ */
+function pickByLottery(scored: { r: Recipe; score: number }[], spread: number): Recipe {
   const maxScore = Math.max(...scored.map((s) => s.score));
-  const band = Math.max(Math.abs(maxScore) * NEAR_TIE_FRACTION, MIN_NEAR_TIE_BAND);
-  const contenders = scored.filter((s) => s.score >= maxScore - band);
-  return contenders[Math.floor(Math.random() * contenders.length)].r;
+  const tickets = scored.map((s) => Math.exp((s.score - maxScore) / spread));
+  const total = tickets.reduce((a, b) => a + b, 0);
+  let draw = Math.random() * total;
+  for (let i = 0; i < scored.length; i++) {
+    draw -= tickets[i];
+    if (draw < 0) return scored[i].r;
+  }
+  return scored[scored.length - 1].r;
 }
 
 /**
@@ -68,7 +86,7 @@ export function usesInstantPot(recipe: Recipe): boolean {
 /**
  * On-device, deterministic-ish greedy engine: filter to a valid pool, then
  * repeatedly pick among the highest-scoring recipes given what's already
- * chosen (see `pickNearBest`), so variety/rotation update as the week fills
+ * chosen (see `pickByLottery`), so variety/rotation update as the week fills
  * in. Locked recipes are kept up front.
  *
  * `recipes` is the FULL pool (mains, sides, imported — `RECIPES` now
@@ -111,12 +129,13 @@ export class LocalRecommendationEngine implements RecommendationProvider {
     const pool = trimmedPool.length >= slotsToFill ? trimmedPool : basePool;
 
     const target = Math.min(ctx.intake.dinners, Math.max(pool.length, selected.length));
+    const spread = lotterySpread(ctx.intake.adventurousness);
 
     // Instant Pot nights are RESERVED FIRST, before the general fill, so the
     // answer to "how many Instant Pot dinners this week?" is always actually
     // delivered rather than left to chance in the ordinary scoring race
     // (Law #3: never ask a question the code doesn't act on). Recipes are
-    // still chosen by the same `scoreRecipe`/`pickNearBest` among Instant Pot
+    // still chosen by the same `scoreRecipe`/`pickByLottery` among Instant Pot
     // candidates, so the reserved nights are the BEST Instant Pot fits, not
     // arbitrary ones — and anything already locked that uses the machine
     // counts toward the quota rather than being double-booked.
@@ -132,7 +151,7 @@ export class LocalRecommendationEngine implements RecommendationProvider {
         // rest of the week fill normally rather than leaving a day empty.
         if (remaining.length === 0) break;
         const rested = mostRested(remaining, ctx);
-        selected.push(pickNearBest(rested.map((r) => ({ r, score: scoreRecipe(r, ctx, selected) }))));
+        selected.push(pickByLottery(rested.map((r) => ({ r, score: scoreRecipe(r, ctx, selected) })), spread));
       }
     }
 
@@ -140,7 +159,7 @@ export class LocalRecommendationEngine implements RecommendationProvider {
       const remaining = pool.filter((r) => !sameDishChosen(r));
       if (remaining.length === 0) break;
       const scored = remaining.map((r) => ({ r, score: scoreRecipe(r, ctx, selected) }));
-      selected.push(pickNearBest(scored));
+      selected.push(pickByLottery(scored, spread));
     }
 
     const sideById = new Map(sidesPool.map((s) => [s.id, s]));
