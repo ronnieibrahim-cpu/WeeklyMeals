@@ -8,6 +8,7 @@ import { eligibleMoveTargets } from '@/engine/rearrange';
 import { allMealsRated } from '@/engine/rating';
 import { dateForDayIndex, todayOffset } from '@/engine/schedule';
 import { useLearningStore } from '@/stores/learningStore';
+import { PAST_WEEKS_SHOWN } from '@/engine/planHistory';
 import { usePlanHistoryStore } from '@/stores/planHistoryStore';
 import { usePlanStore } from '@/stores/planStore';
 import { useRecipeNotesStore } from '@/stores/recipeNotesStore';
@@ -95,7 +96,7 @@ export default function ThisWeekScreen() {
       </Pressable>
       {showPastWeeks ? (
         history.length > 0 ? (
-          history.map((week) => (
+          history.slice(0, PAST_WEEKS_SHOWN).map((week) => (
             <ArchivedWeekCard
               key={week.id}
               plan={week}

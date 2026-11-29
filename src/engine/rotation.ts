@@ -94,17 +94,34 @@ export function favoriteRestFactor(weeksAgo: number | undefined): number {
 
 /**
  * How many weeks a repeat stays discouraged. The penalty fades linearly to
- * nothing: on a plan this week 1, last week 0.75, four weeks ago 0. Chosen so
- * a dish is gently steered away from for about a month and then treated as
- * new again — long enough that a week doesn't echo the last one, short enough
- * that the library never feels artificially small.
+ * nothing: on a plan this week 1, last week 11/12, twelve weeks ago 0.
+ *
+ * Was 4 (kept at 4 in decision 47). Raised to 12 with Ronnie's approval in
+ * decision 48, once the weekly lottery was in: at 4 weeks a top dish came
+ * back about every 5 weeks (worst case 6× in 26 simulated weeks); at 12 the
+ * worst case is 3× and 152 different mains appear instead of 138. The archive
+ * keeps `ARCHIVE_KEEP_WEEKS` so this memory has the history to read.
  */
-export const REPEAT_FADE_WEEKS = 4;
+export const REPEAT_FADE_WEEKS = 12;
 
-/** 0…1 repeat penalty factor for a recipe, by how long since it was planned. */
-export function repeatPenaltyFactor(weeksAgo: number | undefined): number {
+/**
+ * Favorites keep the old one-month repeat fade. With the 12-week fade a
+ * favorite rested 3 weeks would still carry a 0.75 penalty — nearly
+ * cancelling its own bonus (0.8) — and hearted dishes would quietly stop
+ * coming back. The favorite rest ramp (`FAVORITE_REST_WEEKS`) and crowding
+ * taper still pace them.
+ */
+export const FAVORITE_REPEAT_FADE_WEEKS = 4;
+
+/** 0…1 repeat penalty factor for a recipe, by how long since it was planned.
+ * `fadeWeeks` defaults to `REPEAT_FADE_WEEKS`; favorites pass
+ * `FAVORITE_REPEAT_FADE_WEEKS`. */
+export function repeatPenaltyFactor(
+  weeksAgo: number | undefined,
+  fadeWeeks: number = REPEAT_FADE_WEEKS,
+): number {
   if (weeksAgo === undefined) return 0;
-  return Math.max(0, Math.min(1, 1 - weeksAgo / REPEAT_FADE_WEEKS));
+  return Math.max(0, Math.min(1, 1 - weeksAgo / fadeWeeks));
 }
 
 /**

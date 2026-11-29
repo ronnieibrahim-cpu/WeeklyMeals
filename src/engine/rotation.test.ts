@@ -6,6 +6,7 @@ import {
   favoriteRestFactor,
   learningConfidence,
   recencyByRecipe,
+  FAVORITE_REPEAT_FADE_WEEKS,
   REPEAT_FADE_WEEKS,
   repeatPenaltyFactor,
 } from './rotation';
@@ -93,13 +94,22 @@ describe('favoriteRestFactor', () => {
 describe('repeatPenaltyFactor', () => {
   it('is strongest for something on the current plan and fades to nothing', () => {
     expect(repeatPenaltyFactor(0)).toBe(1);
-    expect(repeatPenaltyFactor(1)).toBeCloseTo(0.75);
+    expect(repeatPenaltyFactor(1)).toBeCloseTo(11 / 12);
+    expect(repeatPenaltyFactor(6)).toBeCloseTo(0.5);
     expect(repeatPenaltyFactor(REPEAT_FADE_WEEKS)).toBe(0);
     expect(repeatPenaltyFactor(REPEAT_FADE_WEEKS + 3)).toBe(0);
   });
 
   it('does not penalize a recipe with no recent history', () => {
     expect(repeatPenaltyFactor(undefined)).toBe(0);
+  });
+
+  it('remembers a dish for 12 weeks (decision 48), and favorites for the old 4', () => {
+    expect(REPEAT_FADE_WEEKS).toBe(12);
+    expect(FAVORITE_REPEAT_FADE_WEEKS).toBe(4);
+    expect(repeatPenaltyFactor(4)).toBeGreaterThan(0);
+    expect(repeatPenaltyFactor(4, FAVORITE_REPEAT_FADE_WEEKS)).toBe(0);
+    expect(repeatPenaltyFactor(1, FAVORITE_REPEAT_FADE_WEEKS)).toBeCloseTo(0.75);
   });
 
   it('never leaves 0…1, so WEIGHTS.repeat bounds its contribution', () => {

@@ -1,5 +1,6 @@
 import { IntakeAnswers, PlannedMeal, WeeklyPlan } from '@/domain/models';
-import { archivePlan } from './planHistory';
+import { ARCHIVE_KEEP_WEEKS, archivePlan, PAST_WEEKS_SHOWN } from './planHistory';
+import { REPEAT_FADE_WEEKS } from './rotation';
 
 const INTAKE = {} as IntakeAnswers;
 
@@ -97,10 +98,23 @@ describe('archivePlan', () => {
     expect(historyReversed.map((p) => p.id)).toEqual(['bbb', 'aaa']);
   });
 
-  it('caps at 6 by default, dropping the oldest', () => {
+  it('keeps ARCHIVE_KEEP_WEEKS (13) by default — enough for the 12-week repeat memory', () => {
+    expect(ARCHIVE_KEEP_WEEKS).toBe(13);
+    expect(ARCHIVE_KEEP_WEEKS).toBeGreaterThan(REPEAT_FADE_WEEKS);
+    expect(PAST_WEEKS_SHOWN).toBe(6);
+    let history: WeeklyPlan[] = [];
+    for (let week = 1; week <= 15; week++) {
+      history = archivePlan(history, plan({ id: `plan-${week}`, weekStartISO: `2026-${String(Math.ceil(week / 2)).padStart(2, '0')}-${week % 2 ? '01' : '15'}` }));
+    }
+    expect(history).toHaveLength(13);
+    expect(history.map((p) => p.id)).not.toContain('plan-1');
+    expect(history.map((p) => p.id)).not.toContain('plan-2');
+  });
+
+  it('caps at 6 when asked, dropping the oldest', () => {
     let history: WeeklyPlan[] = [];
     for (let week = 1; week <= 7; week++) {
-      history = archivePlan(history, plan({ id: `plan-${week}`, weekStartISO: `2026-${String(week).padStart(2, '0')}-01` }));
+      history = archivePlan(history, plan({ id: `plan-${week}`, weekStartISO: `2026-${String(week).padStart(2, '0')}-01` }), 6);
     }
     expect(history).toHaveLength(6);
     // Weeks 2..7 survive (newest-first); week 1 (oldest) was dropped.

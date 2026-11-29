@@ -7,6 +7,7 @@ import {
   rankReplacements,
 } from './LocalRecommendationEngine';
 import { highProteinCredit, preferenceMatch, scoreRecipe, scoreSide } from './scoring';
+import { REPEAT_FADE_WEEKS } from '../rotation';
 import { makeIntake, makePreferences, makeProfile, makeRecipe } from '../testFixtures';
 
 /** Deterministic stand-in for Math.random, so distribution tests never flake. */
@@ -581,7 +582,7 @@ describe('scoreRecipe repeat penalty (cross-week variety, AUDIT P1.2)', () => {
     const recipe = makeRecipe({ id: 'r' });
     const thisWeek = ctxFor({ recencyByRecipeId: { r: 0 } });
     const lastWeek = ctxFor({ recencyByRecipeId: { r: 1 } });
-    const longAgo = ctxFor({ recencyByRecipeId: { r: 4 } });
+    const longAgo = ctxFor({ recencyByRecipeId: { r: REPEAT_FADE_WEEKS } });
     const never = ctxFor();
 
     expect(scoreRecipe(recipe, thisWeek, [])).toBeLessThan(scoreRecipe(recipe, lastWeek, []));
@@ -597,6 +598,18 @@ describe('scoreRecipe repeat penalty (cross-week variety, AUDIT P1.2)', () => {
     const worst = scoreRecipe(recipe, ctxFor({ recencyByRecipeId: { r: 0 } }), []);
     const none = scoreRecipe(recipe, ctxFor(), []);
     expect(none - worst).toBeLessThanOrEqual(WEIGHTS.repeat + 1e-9);
+  });
+
+  it('keeps a plain dish discouraged for 12 weeks, but lets a favorite back after the old 4 (decision 48)', () => {
+    const recipe = makeRecipe({ id: 'dish' });
+    const fresh = scoreRecipe(recipe, ctxFor(), []);
+    const plainAt4 = scoreRecipe(recipe, ctxFor({ recencyByRecipeId: { dish: 4 } }), []);
+    expect(plainAt4).toBeLessThan(fresh - 0.5 * WEIGHTS.repeat);
+    const favCtx = (weeks?: number) =>
+      ctxFor({ favoriteRecipeIds: ['dish'], recencyByRecipeId: weeks === undefined ? undefined : { dish: weeks } });
+    // A favorite rested 4 weeks carries no repeat penalty and its full bonus —
+    // it scores exactly like a never-planned favorite.
+    expect(scoreRecipe(recipe, favCtx(4), [])).toBeCloseTo(scoreRecipe(recipe, favCtx(), []));
   });
 
   it('lets a strong pantry match still win despite being a recent repeat', () => {

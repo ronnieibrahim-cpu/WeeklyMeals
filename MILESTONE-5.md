@@ -390,7 +390,7 @@ waived); the advisor review is owed after the fact.
   573 → 608 tests; validator 374/374 + 62/62.
 
 
-## M5.10 — Menu breadth (November 2026)
+## M5.10 — Menu breadth (November 2026, shipped live 2026-11-29)
 
 Ronnie: the same dishes keep coming back whatever the adventurous setting.
 See `ADVISOR-HANDOFF.md` decision 48.
@@ -400,8 +400,9 @@ See `ADVISOR-HANDOFF.md` decision 48.
 - [x] 3. Weighted lottery replaces "top scorer wins"; adventurous sets the
   spread. 26 weeks, default household: 72 → 138 different mains; no short
   weeks. 616 → 625 tests.
-- [ ] 4. Longer repeat memory (4 → ~12 weeks) — awaiting Ronnie (he declined
-  it in M5.9; re-asked with new numbers: 138 → 152 dishes, worst repeat 6× → 3×).
+- [x] 4. Repeat memory 4 → 12 weeks (Ronnie approved, reversing his M5.9
+  call); favorites keep 4; archive keeps 13, shows 6. 153 dishes, worst
+  repeat 3×. 628 tests. **Shipped live 2026-11-29, advisor gate waived.**
 
 ---
 

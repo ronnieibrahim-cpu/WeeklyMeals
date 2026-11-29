@@ -21,6 +21,17 @@ import { RECIPES } from '@/data/seed/recipes';
 import { localRecommendationEngine } from '@/engine/recommendation/LocalRecommendationEngine';
 import { GenerateContext } from '@/engine/recommendation/types';
 
+// Decision 48: weekly picks are a weighted lottery, so an unseeded run of
+// ~70 picks is noisy enough to flake the threshold. A fixed seed makes this
+// report repeatable (same approach as checkRotation.ts / checkWasteFit.ts).
+let seedState = 12345;
+Math.random = () => {
+  seedState = (seedState + 0x6d2b79f5) | 0;
+  let t = Math.imul(seedState ^ (seedState >>> 15), 1 | seedState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
 const CUISINES: Cuisine[] = [
   'Italian', 'Mexican', 'Greek', 'Indian', 'Thai', 'Japanese',
   'Chinese', 'French', 'Mediterranean', 'American', 'MiddleEastern', 'BBQ',

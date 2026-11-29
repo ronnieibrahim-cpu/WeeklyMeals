@@ -3,9 +3,11 @@ import { Recipe } from '@/domain/models';
 import { roughCostPerServing } from '../cost';
 import { coveredByAny } from '../pantryMatch';
 import {
+  FAVORITE_REPEAT_FADE_WEEKS,
   favoriteCrowdingFactor,
   favoriteRestFactor,
   learningConfidence,
+  REPEAT_FADE_WEEKS,
   repeatPenaltyFactor,
 } from '../rotation';
 import { dishKey } from '../dishKey';
@@ -171,14 +173,15 @@ function favoriteBonus(recipe: Recipe, ctx: GenerateContext, alreadyChosen: Reci
 /**
  * Cross-week repeat discouragement (0–1, subtracted): a main that was on a
  * recent plan is steered away from, fading to nothing after
- * `REPEAT_FADE_WEEKS`. Soft by design — a repeat that's still the best
+ * `REPEAT_FADE_WEEKS` (12; favorites `FAVORITE_REPEAT_FADE_WEEKS`, 4). Soft by design — a repeat that's still the best
  * pantry match can and should win anyway; the point is that the engine stops
  * reproducing near-identical weeks (AUDIT.md B7/P1.2). Sides have no entry in
  * the recency map, so this is a no-op for them (see rotation.ts on why that's
  * deliberate).
  */
 function repeatPenalty(recipe: Recipe, ctx: GenerateContext): number {
-  return repeatPenaltyFactor(ctx.recencyByRecipeId?.[dishKey(recipe)]);
+  const fade = ctx.favoriteRecipeIds?.includes(recipe.id) ? FAVORITE_REPEAT_FADE_WEEKS : REPEAT_FADE_WEEKS;
+  return repeatPenaltyFactor(ctx.recencyByRecipeId?.[dishKey(recipe)], fade);
 }
 
 /** M2.4: flat bonus for hand-curated recipes (id not prefixed `mealdb-`). */

@@ -133,8 +133,8 @@ src/engine/       recommendation/ (filters · scoring [scoreRecipe + M4.2's
                   "is it on hand?" rule) · recipeSearch · cookMode (M4.2:
                   composeCookSteps/cookModePlateKey) · userRecipes · portions
                   (M4.1: household → adult-equivalent servings) · planHistory
-                  (M5.0: archivePlan — dedupe/sort/cap for the rolling 6-week
-                  per-device archive)    (+ a .test.ts beside almost every module)
+                  (M5.0: archivePlan — dedupe/sort/cap for the rolling
+                  per-device archive: keeps 13 weeks, shows 6 — decision 48)    (+ a .test.ts beside almost every module)
 src/data/seed/    310 hand-curated mains (batches 1–11, cookbook-grade content,
                   plus recipeInstantPot.ts — 15 mains written FOR the pressure
                   cooker, real pressure times and release methods) +
@@ -375,7 +375,11 @@ scripts/          validateRecipes · importRecipes · importPhotos ·
    earns almost none of `WEIGHTS.favorite = 0.8`, one rested 3+ weeks earns all
    of it), a **per-week crowding taper** (the 2nd favorite gets half, the 3rd
    none — a week of hearted re-runs is not a menu), and a **repeat penalty**
-   (`WEIGHTS.repeat = 1.0`, fading to nothing over 4 weeks). Mains only —
+   (`WEIGHTS.repeat = 1.0`, fading to nothing over **12 weeks** — 4 until
+   decision 48; hearted favorites keep the 4-week fade,
+   `FAVORITE_REPEAT_FADE_WEEKS`). The per-device archive now keeps 13 weeks
+   (`ARCHIVE_KEEP_WEEKS`) so the memory has history to read; "Past weeks" still
+   shows 6 (`PAST_WEEKS_SHOWN`). Mains only —
    sides have their own within-week repeat penalty (see Composed plates above).
    **Twins (Nov 2026):** 21 dishes exist under two ids (an import beside the
    curated original, an Instant Pot version beside the stovetop one); the table
@@ -413,15 +417,16 @@ scripts/          validateRecipes · importRecipes · importPhotos ·
    72 → 138 different mains, worst repeat 7× → 6×, favorites still lean (73% of
    dinners match a favorite cuisine or protein vs 53% of the library); nut
    allergy 65 → 128; vegetarian 50 → 94; "Play it safe" ~unchanged (71 → 76);
-   no short weeks. The repeat memory (`REPEAT_FADE_WEEKS`) is still 4 weeks
-   (Ronnie declined lengthening it in decision 47), which is what still lets a
-   top dish return ~every 5 weeks.
+   no short weeks. Then the repeat memory went 4 → 12 weeks (see 4b): default
+   household 153 different mains, worst repeat 3×; nut allergy 142;
+   vegetarian 111; "Play it safe" 104. Shipped live 2026-11-29.
 5. **Sync (optional):** plan, shopping list, manual items, favorites, kid-approved
    flags, recipe notes, and **user recipes (M5.4)** sync between two phones (~20s poll, 600ms debounced push)
    with **per-item / per-meal deterministic merging** (see §6).
 6. **Past weeks (M5.0):** on approval, or on adopting a genuine week-replacement
-   synced from the other phone, the outgoing week joins a rolling 6-week
-   per-device archive (`usePlanHistoryStore`, NOT synced — same class as cook-mode
+   synced from the other phone, the outgoing week joins a rolling per-device
+   archive (keeps 13 weeks for the planner's 12-week repeat memory; "Past weeks"
+   shows the latest 6 — decision 48) (`usePlanHistoryStore`, NOT synced — same class as cook-mode
    progress), browsable read-only as a collapsible "Past weeks" section at the
    bottom of the This Week screen (collapsed by default).
 7. **Stale / planned-ahead weeks:** a week is "complete" only when **every meal is

@@ -1,5 +1,16 @@
 import { WeeklyPlan } from '@/domain/models';
 
+import { REPEAT_FADE_WEEKS } from './rotation';
+
+/** How many past weeks each device keeps. Decision 48: raised from 6 to
+ * cover the 12-week repeat memory (`REPEAT_FADE_WEEKS`, read through
+ * planStore's `rotationPlans`) plus one spare for a mid-week re-approval. */
+export const ARCHIVE_KEEP_WEEKS = REPEAT_FADE_WEEKS + 1;
+
+/** How many of those the "Past weeks" list shows — unchanged at 6; the
+ * extra weeks are memory for the planner, not more to scroll through. */
+export const PAST_WEEKS_SHOWN = 6;
+
 /**
  * M5.0: fold `outgoing` (the plan being replaced — by `approve()` or a
  * synced week-replacement adopted via `hydrateFromSync()`) into the rolling
@@ -26,10 +37,14 @@ import { WeeklyPlan } from '@/domain/models';
  *   different call order — end up with the identical array, which matters
  *   because this is per-device state built independently on each phone
  *   (see `planHistoryStore.ts`'s doc comment), not merged over sync.
- * - **Capped at `cap`** (default 6): once the sorted archive exceeds the
+ * - **Capped at `cap`** (default `ARCHIVE_KEEP_WEEKS`, 13 — was 6 before decision 48): once the sorted archive exceeds the
  *   cap, the oldest entries (by the same sort) are dropped.
  */
-export function archivePlan(history: WeeklyPlan[], outgoing: WeeklyPlan, cap = 6): WeeklyPlan[] {
+export function archivePlan(
+  history: WeeklyPlan[],
+  outgoing: WeeklyPlan,
+  cap = ARCHIVE_KEEP_WEEKS,
+): WeeklyPlan[] {
   const archived: WeeklyPlan = { ...outgoing, status: 'completed' };
   const withoutSameId = history.filter((p) => p.id !== archived.id);
   const next = [...withoutSameId, archived];
